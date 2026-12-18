@@ -1,0 +1,217 @@
+{
+  "name": "clasp-cli-vscode",
+  "displayName": "Clasp for VS Code",
+  "description": "Visualize and control Google Apps Script projects (clasp) from the sidebar: clone, pull, push, watch and deploy with buttons.",
+  "version": "0.1.0",
+  "publisher": "your-publisher-id",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/your-name/clasp-cli-vscode.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "apps script",
+    "clasp",
+    "google",
+    "gas"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/.clasp.json"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "clasp",
+          "title": "Apps Script (clasp)",
+          "icon": "media/clasp.svg"
+        }
+      ]
+    },
+    "views": {
+      "clasp": [
+        {
+          "id": "claspScripts",
+          "name": "Script"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "clasp.clone",
+        "title": "Clone Project",
+        "category": "Clasp"
+      },
+      {
+        "command": "clasp.create",
+        "title": "Create Project",
+        "category": "Clasp"
+      },
+      {
+        "command": "clasp.push",
+        "title": "Push",
+        "category": "Clasp",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "clasp.pull",
+        "title": "Pull",
+        "category": "Clasp",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "clasp.watch",
+        "title": "Toggle Push Watch",
+        "category": "Clasp",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "clasp.open",
+        "title": "Open in Browser",
+        "category": "Clasp"
+      },
+      {
+        "command": "clasp.deploy",
+        "title": "Create Deployment",
+        "category": "Clasp"
+      },
+      {
+        "command": "clasp.deployments",
+        "title": "List Deployments",
+        "category": "Clasp"
+      },
+      {
+        "command": "clasp.logs",
+        "title": "Show Recent Logs",
+        "category": "Clasp"
+      },
+      {
+        "command": "clasp.login",
+        "title": "Login",
+        "category": "Clasp"
+      },
+      {
+        "command": "clasp.logout",
+        "title": "Logout",
+        "category": "Clasp",
+        "icon": "$(sign-out)"
+      },
+      {
+        "command": "clasp.refresh",
+        "title": "Refresh",
+        "category": "Clasp",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "clasp.showOutput",
+        "title": "Show Clasp Output",
+        "category": "Clasp"
+      },
+      {
+        "command": "clasp.actions",
+        "title": "Quick Actions",
+        "category": "Clasp"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "clasp.refresh",
+          "when": "view == claspScripts",
+          "group": "navigation@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "clasp.pull",
+          "when": "view == claspScripts && viewItem == claspProject",
+          "group": "inline@1"
+        },
+        {
+          "command": "clasp.push",
+          "when": "view == claspScripts && viewItem == claspProject",
+          "group": "inline@2"
+        },
+        {
+          "command": "clasp.open",
+          "when": "view == claspScripts && viewItem == claspProject",
+          "group": "contextmenu@1"
+        },
+        {
+          "command": "clasp.deploy",
+          "when": "view == claspScripts && viewItem == claspProject",
+          "group": "contextmenu@2"
+        },
+        {
+          "command": "clasp.logout",
+          "when": "view == claspScripts && viewItem == claspRemoteSection",
+          "group": "inline@1"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "clasp.push",
+          "when": "resourceExtname =~ /^\\.(gs|js|ts|html|json)$/",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "clasp.refresh",
+          "when": "false"
+        },
+        {
+          "command": "clasp.actions",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Clasp",
+      "properties": {
+        "clasp.executablePath": {
+          "type": "string",
+          "default": "clasp",
+          "markdownDescription": "Path to the `clasp` executable. Change this if clasp is not on your `PATH`."
+        },
+        "clasp.confirmPush": {
+          "type": "boolean",
+          "default": true,
+          "description": "Ask for confirmation before pushing local files to Apps Script."
+        },
+        "clasp.confirmPull": {
+          "type": "boolean",
+          "default": true,
+          "description": "Ask for confirmation before pulling (overwrites local files with the remote versions)."
+        },
+        "clasp.allowSymlinks": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Pass `--allow-symlinks` to every clasp command. Needed when project folders contain junctions/symlinks (e.g. `node_modules/.bin` on Windows), which clasp otherwise refuses."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.js",
+    "watch": "node esbuild.js --watch",
+    "typecheck": "tsc --noEmit",
+    "package": "vsce package",
+    "publish": "vsce publish"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.1.0",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.5.4"
+  }
+}

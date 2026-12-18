@@ -1,0 +1,7 @@
+{
+  // Task/automation terminals use cmd.exe to work around VS Code assembling
+  // PowerShell task commands as "$env:PATH=... -Command <task>" (ParserError).
+  "terminal.integrated.automationProfile.windows": {
+    "path": "cmd.exe"
+  }
+}
