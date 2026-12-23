@@ -10,12 +10,28 @@ export function activate(context: vscode.ExtensionContext): void {
   const tree = new ClaspTreeProvider(runner);
   const status = new ClaspStatusBar();
 
+  /** Projects found in the last scan, used to scope the editor-title button. */
+  let currentProjects: Awaited<ReturnType<typeof findProjects>> = [];
+
+  /** Enable the `clasp.activeInProject` context key only for files inside a project's rootDir. */
+  const updateActiveContext = async (): Promise<void> => {
+    const editor = vscode.window.activeTextEditor;
+    const path = editor?.document.uri.path;
+    const inProject =
+      path !== undefined &&
+      currentProjects.some(
+        (project) => path === project.rootDir.path || path.startsWith(`${project.rootDir.path}/`),
+      );
+    await vscode.commands.executeCommand('setContext', 'clasp.activeInProject', inProject);
+  };
+
   /** Re-scan the workspace for clasp projects and update all UI. */
   const refresh = async (): Promise<void> => {
-    const projects = await findProjects();
+    currentProjects = await findProjects();
     tree.invalidateRemote();
-    tree.update(projects);
-    status.update(projects);
+    tree.update(currentProjects);
+    status.update(currentProjects);
+    await updateActiveContext();
   };
 
   const watcher = vscode.workspace.createFileSystemWatcher('**/{.clasp.json,appsscript.json}');
@@ -29,7 +45,8 @@ export function activate(context: vscode.ExtensionContext): void {
     status,
     watcher,
     vscode.window.registerTreeDataProvider('claspScripts', tree),
-    ...registerCommands(context, { runner, output, refresh }),
+    vscode.window.onDidChangeActiveTextEditor(() => void updateActiveContext()),
+    ...registerCommands(context, { runner, output, status, refresh }),
     // Kill any long-running clasp process (e.g. `push --watch`) on shutdown.
     vscode.Disposable.from({ dispose: () => runner.stopLongRunning() }),
   );

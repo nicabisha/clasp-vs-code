@@ -159,7 +159,7 @@
       "editor/title": [
         {
           "command": "clasp.push",
-          "when": "resourceExtname =~ /^\\.(gs|js|ts|html|json)$/",
+          "when": "resourceExtname =~ /^\\.(gs|js|ts|html|json)$/ && clasp.activeInProject",
           "group": "navigation@1"
         }
       ],

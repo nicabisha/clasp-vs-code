@@ -73,20 +73,44 @@ export class ClaspRunner {
     return result;
   }
 
-  /** Start a long-running command (e.g. `push --watch`) that streams to the output channel. */
+  /**
+   * Start a long-running command (e.g. `push --watch`) that streams to the output channel.
+   * The spawn is routed through the same queue as {@link run} so a watch can't
+   * start while another clasp command is mid-flight (auth-cache race).
+   */
   start(args: string[], cwd: vscode.Uri): { kill(): void } {
     const finalArgs = this.withGlobalFlags(args);
-    const child = this.spawn(finalArgs, cwd);
-    this.output.appendLine(`▶ ${this.commandLine(finalArgs)} (long-running)  (cwd: ${cwd.fsPath})`);
-    child.stdout?.on('data', (chunk) => this.output.append(String(chunk)));
-    child.stderr?.on('data', (chunk) => this.output.append(String(chunk)));
-    const handle = { kill: () => killProcessTree(child) };
-    this.longRunning.add(handle);
-    child.on('close', (code) => {
-      this.longRunning.delete(handle);
-      this.output.appendLine(`■ exited (code ${code ?? 'signal'})`);
+    let child: ChildProcess | undefined;
+    let killed = false;
+    const handle = {
+      kill: () => {
+        killed = true;
+        if (child) {
+          killProcessTree(child);
+        }
+      },
+    };
+    const spawned = this.tail.then(() => {
+      if (killed) {
+        return; // killed before it ever started
+      }
+      child = this.spawn(finalArgs, cwd);
+      this.output.appendLine(`▶ ${this.commandLine(finalArgs)} (long-running)  (cwd: ${cwd.fsPath})`);
+      child.stdout?.on('data', (chunk) => this.output.append(String(chunk)));
+      child.stderr?.on('data', (chunk) => this.output.append(String(chunk)));
+      this.longRunning.add(handle);
+      child.on('close', (code) => {
+        this.longRunning.delete(handle);
+        this.output.appendLine(`■ exited (code ${code ?? 'signal'})`);
+      });
     });
+    this.tail = spawned;
     return handle;
+  }
+
+  /** Whether any long-running command (e.g. `push --watch`) is active. */
+  get hasLongRunning(): boolean {
+    return this.longRunning.size > 0;
   }
 
   /** Kill every long-running command (called on extension shutdown). */
@@ -115,7 +139,9 @@ export class ClaspRunner {
     const exe = this.executablePath();
     // On Windows `clasp` is a .cmd shim, which requires a shell to spawn.
     const shell = process.platform === 'win32';
-    const command = shell && /\s/.test(exe) ? `"${exe}"` : exe;
+    // The path may contain spaces; args are quoted too (see quoteForShell) so
+    // cmd metacharacters can't break out.
+    const command = shell ? `"${exe}"` : exe;
     return spawn(command, shell ? args.map(quoteForShell) : args, {
       cwd: normalizeDrive(cwd.fsPath),
       shell,
@@ -294,8 +320,14 @@ export function parseDeploymentIds(stdout: string): string[] {
 // Process helpers
 // ---------------------------------------------------------------------------
 
+/**
+ * Quote an argument for cmd.exe. Metacharacters (`& | < > ^`) are literal
+ * inside double quotes; embedded quotes are escaped by doubling them. The old
+ * behavior (quote only when the arg had whitespace, strip embedded quotes) was
+ * unsafe: an unquoted arg like `a&calc` would be interpreted by the shell.
+ */
 function quoteForShell(arg: string): string {
-  return /\s/.test(arg) ? `"${arg.replace(/"/g, '')}"` : arg;
+  return `"${arg.replace(/"/g, '""')}"`;
 }
 
 /**

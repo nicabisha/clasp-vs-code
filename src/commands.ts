@@ -10,10 +10,12 @@ import {
   type RunResult,
 } from './clasp';
 import { ProjectNode } from './tree';
+import type { ClaspStatusBar } from './statusbar';
 
 export interface CommandDeps {
   runner: ClaspRunner;
   output: vscode.OutputChannel;
+  status: ClaspStatusBar;
   /** Re-scan the workspace and refresh tree + status bar. */
   refresh: () => Promise<void>;
 }
@@ -88,11 +90,22 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Command
     void vscode.window.showInformationMessage(`Clasp: pulled “${project.name}”.`);
   }
 
+  /** Stop the running push watch, if any. */
+  function stopWatch(notify = true): void {
+    if (!state.watch) {
+      return;
+    }
+    state.watch.kill();
+    state.watch = undefined;
+    deps.status.setWatch(false);
+    if (notify) {
+      void vscode.window.showInformationMessage('Clasp: push watch stopped.');
+    }
+  }
+
   async function toggleWatch(): Promise<void> {
     if (state.watch) {
-      state.watch.kill();
-      state.watch = undefined;
-      void vscode.window.showInformationMessage('Clasp: push watch stopped.');
+      stopWatch();
       return;
     }
     const project = await requireProject();
@@ -100,6 +113,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Command
       return;
     }
     state.watch = deps.runner.start(['push', '--watch'], project.folder);
+    deps.status.setWatch(true, project.name);
     deps.output.show(true);
     void vscode.window.showInformationMessage(
       `Clasp: watching “${project.name}” — every save is pushed. Run “Clasp: Toggle Push Watch” again to stop.`,
@@ -388,6 +402,9 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Command
     cwd: vscode.Uri,
     title: string,
   ): Promise<RunResult | undefined> {
+    if (!(await ensureNoWatch())) {
+      return undefined;
+    }
     return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, async () => {
       const result = await deps.runner.run(args, cwd);
       if (result.code !== 0) {
@@ -397,6 +414,26 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Command
       await deps.refresh();
       return result;
     });
+  }
+
+  /**
+   * A running `push --watch` races any concurrent clasp command over clasp's
+   * auth cache. Ask the user before stopping it; cancel the command otherwise.
+   */
+  async function ensureNoWatch(): Promise<boolean> {
+    if (!state.watch && !deps.runner.hasLongRunning) {
+      return true;
+    }
+    const proceed = await vscode.window.showWarningMessage(
+      'A push watch is running — running another clasp command now could conflict with it.',
+      { modal: true },
+      'Stop watch & continue',
+    );
+    if (proceed === 'Stop watch & continue') {
+      stopWatch(false);
+      return true;
+    }
+    return false;
   }
 
   async function reportError(result: RunResult, retry?: () => Promise<unknown>): Promise<void> {
